@@ -1,6 +1,7 @@
 [![GitHub Latest Release][releases_shield]][latest_release]
 [![GitHub All Releases][downloads_total_shield]][releases]
 [![HACS][hacs_shield]][hacs]
+[![License][license_shield]](LICENCE)
 
 [releases_shield]: https://img.shields.io/github/release/keysim86/myORLEN-Gas-Sensor.svg?style=popout
 [latest_release]: https://github.com/keysim86/myORLEN-Gas-Sensor/releases/latest
@@ -8,6 +9,7 @@
 [downloads_total_shield]: https://img.shields.io/github/downloads/keysim86/myORLEN-Gas-Sensor/total
 [hacs_shield]: https://img.shields.io/badge/HACS-Custom-orange.svg?style=popout
 [hacs]: https://hacs.xyz
+[license_shield]: https://img.shields.io/github/license/keysim86/myORLEN-Gas-Sensor.svg?style=popout
 
 # myORLEN Gas Sensor
 
