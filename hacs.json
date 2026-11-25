@@ -1,6 +1,9 @@
 {
   "name": "myORLEN Gas Sensor",
-  "domains": ["sensor"],
+  "domains": [
+    "sensor"
+  ],
   "country": "PL",
-  "render_readme": true
+  "render_readme": true,
+  "homeassistant": "2023.2.0"
 }

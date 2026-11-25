@@ -1,6 +1,7 @@
 [![GitHub Latest Release][releases_shield]][latest_release]
 [![GitHub All Releases][downloads_total_shield]][releases]
 [![HACS][hacs_shield]][hacs]
+[![Home Assistant][ha_shield]][ha]
 [![License][license_shield]](LICENCE)
 
 [releases_shield]: https://img.shields.io/github/release/keysim86/myORLEN-Gas-Sensor.svg?style=popout
@@ -9,6 +10,8 @@
 [downloads_total_shield]: https://img.shields.io/github/downloads/keysim86/myORLEN-Gas-Sensor/total
 [hacs_shield]: https://img.shields.io/badge/HACS-Custom-orange.svg?style=popout
 [hacs]: https://hacs.xyz
+[ha_shield]: https://img.shields.io/badge/Home%20Assistant-2023.2%2B-blue.svg?style=popout
+[ha]: https://www.home-assistant.io/
 [license_shield]: https://img.shields.io/github/license/keysim86/myORLEN-Gas-Sensor.svg?style=popout
 
 # myORLEN Gas Sensor
