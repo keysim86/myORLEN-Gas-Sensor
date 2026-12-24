@@ -17,13 +17,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install build dependencies
-        run: |
-          python -m pip install --upgrade pip setuptools wheel build
-
+      # uv zamiast samego pip: instalacja od zera trwa kilkanaście sekund zamiast 2-4 minut.
       - name: Install dependencies
         run: |
-          pip install -r requirements_test.txt
+          pip install uv
+          uv pip install --system -r requirements_test.txt
       - name: Run pytest
         run: |
           pytest
