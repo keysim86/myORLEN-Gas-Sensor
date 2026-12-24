@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.6.8] - 2026-12-24
 
 ### Fixed
 - **Logowanie przestało działać 23 grudnia 2026 — ORLEN zmienił adresy API eBOK.** `auth/login` to teraz `auth/login-v3`, a `auth/get-auth-token` to `auth/get-auth-token-v2`. Dotyczyło obu metod logowania. Stare adresy nie zgłaszały błędu, tylko oddawały stronę główną ze statusem 200, stąd niejasne `Expecting value: line 1 column 1 (char 0)` w dzienniku i niedostępne sensory po restarcie
@@ -11,12 +11,10 @@
 
 ### Changed
 - Lista liczników korzysta z tokenu z pamięci, zamiast logować się przy każdym pobraniu
+- README i LICENCE: wskazany oryginał (pgnig-sensor, Paweł Hulek, MIT) i przywrócona jego linia praw autorskich
 
 ### Added
 - Testy: adresy logowania, strona zamiast danych, sześć sensorów naraz, ponawianie nieudanego startu
-
-### Changed
-- README i LICENCE: wskazany oryginał (pgnig-sensor, Paweł Hulek, MIT) i przywrócona jego linia praw autorskich.
 
 ## [1.6.7] - 2026-09-03
 
