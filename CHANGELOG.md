@@ -5,9 +5,15 @@
 ### Fixed
 - **Logowanie przestało działać 23 grudnia 2026 — ORLEN zmienił adresy API eBOK.** `auth/login` to teraz `auth/login-v3`, a `auth/get-auth-token` to `auth/get-auth-token-v2`. Dotyczyło obu metod logowania. Stare adresy nie zgłaszały błędu, tylko oddawały stronę główną ze statusem 200, stąd niejasne `Expecting value: line 1 column 1 (char 0)` w dzienniku i niedostępne sensory po restarcie
 - Gdy eBOK odda stronę zamiast danych, dziennik mówi to wprost i podaje adres
+- **Sześć logowań w tej samej chwili.** Przerwa po nieudanym logowaniu zaczynała obowiązywać dopiero, gdy pierwsze logowanie padło, a sensory odświeżają się równocześnie, więc do tego czasu ruszały wszystkie. Teraz loguje się jeden, a reszta czeka na jego wynik. To samo dotyczy wygaśnięcia tokenu i zamawiania kodu SMS
+- **Po nieudanym starcie integracja sama już nie próbowała** i czekała na ręczne przeładowanie. Teraz Home Assistant ponawia start aż do skutku. Przerwa po nieudanym logowaniu (15 minut, potem coraz dłużej, do 8 godzin) obowiązuje także między tymi próbami, a jej powód widać przy integracji
+- Zapytania do ORLEN-u mają limit 30 sekund; zawieszone połączenie nie blokuje już sensorów
+
+### Changed
+- Lista liczników korzysta z tokenu z pamięci, zamiast logować się przy każdym pobraniu
 
 ### Added
-- Testy pilnujące adresów logowania i komunikatu o stronie zamiast danych
+- Testy: adresy logowania, strona zamiast danych, sześć sensorów naraz, ponawianie nieudanego startu
 
 ## [1.6.7] - 2026-09-03
 
