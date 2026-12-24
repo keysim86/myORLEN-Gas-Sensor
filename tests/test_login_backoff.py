@@ -170,3 +170,52 @@ def test_bez_zapisanej_sesji_blad_leci_dalej():
     except Exception:
         pass
     assert len(proby) == 1
+
+
+# ---- adresy API po zmianie z 2026-12-23 ----
+
+class _Odpowiedz:
+    def __init__(self, dane=None, url="https://ebok.myorlen.pl/"):
+        self.status_code, self.url, self.text, self._dane = 200, url, "<!doctype html>", dane
+
+    def json(self):
+        if self._dane is None:
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
+        return self._dane
+
+
+def _udawaj_ebok(monkeypatch, dane):
+    adresy = []
+
+    def post(url, **_):
+        adresy.append(url)
+        return _Odpowiedz(dane, url)
+
+    monkeypatch.setattr("custom_components.myorlen_gas_sensor.myorlen_api.requests.post", post)
+    return adresy
+
+
+def test_logowanie_ebok_idzie_na_nowy_adres(monkeypatch):
+    adresy = _udawaj_ebok(monkeypatch, {"Token": "abc"})
+    assert myORLENApi("kto", "tajne", "login_ebok").login() == "abc"
+    assert adresy == ["https://ebok.myorlen.pl/auth/login-v3?api-version=3.0"]
+
+
+def test_strona_zamiast_danych_daje_czytelny_blad(monkeypatch):
+    _udawaj_ebok(monkeypatch, None)
+    with pytest.raises(Exception, match="ORLEN zmienil adres API"):
+        myORLENApi("kto", "tajne", "login_ebok").login()
+
+
+def test_token_po_orlen_id_idzie_na_nowy_adres():
+    class Sesja:
+        headers, cookies, adresy = {}, {}, []
+
+        def get(self, url):
+            self.adresy.append(url)
+            return _Odpowiedz({"Token": "abc"}, url)
+
+    sesja = Sesja()
+    assert _api()._token_from_session(sesja) == "abc"
+    assert sesja.adresy[0].startswith("https://ebok.myorlen.pl/auth/get-auth-token-v2?")
+    assert "deviceId=" in sesja.adresy[0]

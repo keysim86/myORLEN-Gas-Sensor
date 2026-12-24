@@ -10,7 +10,10 @@ from .invoices import invoices_from_dict, Invoices
 from .pgp_list import (PpgList, ppg_list_from_dict)
 from .ppg_reading_for_meter import PpgReadingForMeter, ppg_reading_for_meter_from_dict
 
-login_url = "https://ebok.myorlen.pl/auth/login?api-version=3.0"
+# 2026-12-23 ORLEN przeniosl logowanie: auth/login -> auth/login-v3, auth/get-auth-token -> auth/get-auth-token-v2.
+# Stare adresy NIE zwracaja bledu, tylko strone glowna (HTML, status 200) -- tak samo jak kazdy nieistniejacy adres.
+login_url = "https://ebok.myorlen.pl/auth/login-v3?api-version=3.0"
+auth_token_url = "https://ebok.myorlen.pl/auth/get-auth-token-v2?api-version=3.0&deviceId="
 devices_list_url = "https://ebok.myorlen.pl/crm/get-ppg-list?api-version=3.0"
 readings_url = "https://ebok.myorlen.pl/crm/get-all-ppg-readings-for-meter?pageSize=10&pageNumber=1&api-version=3.0&idPpg="
 invoices_url = "https://ebok.myorlen.pl/crm/get-invoices-v2?pageNumber=1&pageSize=12&api-version=3.0"
@@ -42,6 +45,16 @@ OID_DEVICE_ID = "a908313085dd4f16deaa4c15897e755e"
 # dostana wyjatek bez ruszania sieci.
 LOGIN_COOLDOWN_START = 900          # 15 minut po pierwszym niepowodzeniu
 LOGIN_COOLDOWN_MAX = 8 * 3600       # nie rzadziej niz normalny cykl odswiezania
+
+
+def _json_z_odpowiedzi(response):
+    """JSON z odpowiedzi eBOK albo czytelny blad, gdy zamiast API przyszla strona HTML."""
+    try:
+        return response.json()
+    except ValueError as e:
+        raise Exception(
+            "eBOK zwrocil strone zamiast danych (status %s, adres %s). "
+            "Najpewniej ORLEN zmienil adres API." % (response.status_code, response.url)) from e
 
 
 class SmsCodeRequired(Exception):
@@ -214,7 +227,7 @@ class myORLENApi:
             }
             response = requests.post(login_url, json=payload, headers=headers)
             if response.status_code == 200:
-                return response.json().get('Token')
+                return _json_z_odpowiedzi(response).get('Token')
             _LOGGER.error("eBOK Login failed. Status: %s, Response: %s", response.status_code, response.text)
             return ""
 
@@ -416,12 +429,10 @@ class myORLENApi:
 
     def _token_from_session(self, session) -> str:
         self._zapisz_sesje(session)
-        auth_token_url = (f'https://ebok.myorlen.pl/auth/get-auth-token'
-                          f'?deviceId={OID_DEVICE_ID}&api-version=3.0')
         session.headers.update({'Referer': 'https://ebok.myorlen.pl/'})
-        res_auth = session.get(auth_token_url)
+        res_auth = session.get(auth_token_url + OID_DEVICE_ID)
         if res_auth.status_code == 200:
-            return res_auth.json().get('Token')
+            return _json_z_odpowiedzi(res_auth).get('Token')
         _LOGGER.error("Auth token request failed. Status: %s, Response: %s",
                       res_auth.status_code, res_auth.text[:500])
         return ""

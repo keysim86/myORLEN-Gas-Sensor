@@ -59,7 +59,7 @@ W kreatorze podaj login i hasło do konta myORLEN oraz wybierz metodę uwierzyte
 Logowanie przez SSO ORLEN ID — zalecane dla kont utworzonych lub zmigrowanych do ORLEN ID.
 
 **eBOK Login**
-Bezpośrednie logowanie przez klasyczny endpoint eBOK (`/auth/login`). Użyj tej metody jeśli Twoje konto pochodzi z portalu PGNiG/eBOK i nie zostało zmigrowane do ORLEN ID. Ta metoda **nie wymaga kodu SMS**.
+Bezpośrednie logowanie przez klasyczny endpoint eBOK (`/auth/login-v3`). Użyj tej metody jeśli Twoje konto pochodzi z portalu PGNiG/eBOK i nie zostało zmigrowane do ORLEN ID. Ta metoda **nie wymaga kodu SMS**.
 
 ### Dwustopniowe logowanie (ORLEN ID)
 

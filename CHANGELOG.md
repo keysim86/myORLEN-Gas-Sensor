@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Logowanie przestało działać 23 grudnia 2026 — ORLEN zmienił adresy API eBOK.** `auth/login` to teraz `auth/login-v3`, a `auth/get-auth-token` to `auth/get-auth-token-v2`. Dotyczyło obu metod logowania. Stare adresy nie zgłaszały błędu, tylko oddawały stronę główną ze statusem 200, stąd niejasne `Expecting value: line 1 column 1 (char 0)` w dzienniku i niedostępne sensory po restarcie
+- Gdy eBOK odda stronę zamiast danych, dziennik mówi to wprost i podaje adres
+
+### Added
+- Testy pilnujące adresów logowania i komunikatu o stronie zamiast danych
+
 ## [1.6.7] - 2026-09-03
 
 ### Fixed
