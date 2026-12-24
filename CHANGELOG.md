@@ -15,6 +15,9 @@
 ### Added
 - Testy: adresy logowania, strona zamiast danych, sześć sensorów naraz, ponawianie nieudanego startu
 
+### Changed
+- README i LICENCE: wskazany oryginał (pgnig-sensor, Paweł Hulek, MIT) i przywrócona jego linia praw autorskich.
+
 ## [1.6.7] - 2026-09-03
 
 ### Fixed

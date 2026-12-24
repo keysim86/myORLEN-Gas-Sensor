@@ -16,6 +16,8 @@
 
 # myORLEN Gas Sensor
 
+> Powstała na podstawie [integracji pgnig-sensor Pawła Hulka](https://github.com/pawelhulek/pgnig-sensor), mocno przerobiona i rozwijana osobno.
+
 Integracja do Home Assistant pobierająca dane o zużyciu gazu dla klientów myORLEN / PGNiG.
 
 Dane są pobierane z API serwisu [ebok.myorlen.pl](https://ebok.myorlen.pl).
@@ -80,6 +82,11 @@ Dane są pobierane co **8 godzin** oraz przy starcie.
 Gdy odświeżanie się nie powiedzie, kolejne próby są coraz rzadsze: **15 minut, 30, 60, 120…** aż do 8 godzin. Licznik zeruje się po pierwszym udanym odczycie, więc chwilowa czkawka sieci nic nie spowalnia na dłużej.
 
 Niezależnie od tego **logowanie ma własny bezpiecznik**: po nieudanej próbie żaden sensor nie wywoła kolejnej przed końcem przerwy. Wcześniej każdy z sześciu sensorów ponawiał niezależnie co 15 minut, co przy zepsutym logowaniu dawało **24 nieudane logowania na godzinę** — a tak właśnie blokuje się konta.
+
+## Pochodzenie i licencja
+
+Projekt wyrósł z [pgnig-sensor](https://github.com/pawelhulek/pgnig-sensor) © 2022 Paweł Hulek, udostępnionego na licencji MIT. Zmiany wprowadzone
+w tym repozytorium © 2026 keysim86, na tej samej licencji. Pełna treść w pliku [LICENCE](LICENCE).
 
 ## Uwaga prawna
 
