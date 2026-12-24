@@ -13,7 +13,6 @@ from homeassistant.components.sensor import SensorEntity, PLATFORM_SCHEMA, Senso
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_USERNAME, CONF_PASSWORD, UnitOfVolume, UnitOfEnergy
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
@@ -69,26 +68,10 @@ async def async_setup_entry(
 ):
     # API tworzy __init__.py -- jedno na wpis konfiguracji, wspolne dla
     # wszystkich sensorow. Wlasny obiekt tutaj rozbilby bezpiecznik logowania
-    # na szesc niezaleznych licznikow, czyli dokladnie to, co naprawiamy.
-    api = hass.data.get("myorlen_gas_sensor", {}).get(config_entry.entry_id)
-    if api is None:
-        api = myORLENApi(
-            config_entry.data[CONF_USERNAME],
-            config_entry.data[CONF_PASSWORD],
-            config_entry.data.get("auth_method", AUTH_METHOD_ORLEN_ID),
-        )
-    try:
-        pgps = await hass.async_add_executor_job(api.meterList)
-    except (SmsCodeRequired, LoginCooldown) as e:
-        # To nie jest zepsuta konfiguracja, tylko czekanie -- na kod od czlowieka
-        # albo na koniec przerwy po bledzie. ConfigEntryNotReady mowi HA
-        # "sprobuj pozniej" zamiast wywalac integracje; prosba o kod juz wisi.
-        raise ConfigEntryNotReady(str(e)) from e
-    except Exception as e:
-        _LOGGER.error("Failed to initialize myORLEN sensor: %s", e)
-        raise ValueError
+    # na szesc niezaleznych licznikow. Liste licznikow tez pobiera __init__.py.
+    api = hass.data["myorlen_gas_sensor"][config_entry.entry_id]
 
-    for x in pgps.ppg_list:
+    for x in api.meters.ppg_list:
         meter_id = x.meter_number
         async_add_entities(
             [myORLENSensor(hass, api, meter_id, x.id_local, x.tariff, x.contract_number),

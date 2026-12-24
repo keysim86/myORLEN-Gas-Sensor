@@ -1,6 +1,8 @@
+import functools
 import re
 import string
 import logging
+import threading
 import time
 
 import requests
@@ -46,6 +48,10 @@ OID_DEVICE_ID = "a908313085dd4f16deaa4c15897e755e"
 LOGIN_COOLDOWN_START = 900          # 15 minut po pierwszym niepowodzeniu
 LOGIN_COOLDOWN_MAX = 8 * 3600       # nie rzadziej niz normalny cykl odswiezania
 
+# Bez limitu czasu zawieszone polaczenie trzymaloby blokade logowania -- a z nia
+# wszystkie sensory -- az do restartu HA.
+LIMIT_CZASU = 30                    # sekund na jedno zapytanie
+
 
 def _json_z_odpowiedzi(response):
     """JSON z odpowiedzi eBOK albo czytelny blad, gdy zamiast API przyszla strona HTML."""
@@ -87,6 +93,15 @@ class myORLENApi:
         self._pending_2fa = None
         self._login_failures = 0
         self._login_blocked_until = 0.0
+        self._ostatni_blad = ""
+        # Sensory odswiezaja sie w osobnych watkach, w tej samej chwili. Przerwa
+        # po bledzie nie wystarcza: zaczyna obowiazywac dopiero, gdy pierwsze
+        # logowanie padnie, a do tego czasu ruszaja wszystkie (2026-12-24, 3:48:
+        # szesc naraz). Logowac moze sie jeden watek, reszta czeka na wynik.
+        self._blokada = threading.RLock()
+        # Lista licznikow z ostatniego meterList(). Pobiera ja __init__.py przy
+        # starcie, a sensor.py tworzy z niej encje.
+        self.meters = None
         # Podpinane przez integracje: budzi w HA prosbe o kod SMS. Wolane
         # RAZ, w chwili gdy Keycloak pokaze formularz -- nie przy kazdej
         # kolejnej probie, bo tych po drodze bedzie szesc na cykl.
@@ -107,6 +122,7 @@ class myORLENApi:
 
     def _new_session(self):
         session = requests.Session()
+        session.request = functools.partial(session.request, timeout=LIMIT_CZASU)
         session.headers.update({
             'User-Agent': headers['User-Agent'],
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,'
@@ -128,7 +144,8 @@ class myORLENApi:
         """Ile sekund zostalo do konca przerwy. Sensory ustawiaja na to ponowienie."""
         return max(0, int(self._login_blocked_until - time.monotonic()))
 
-    def _note_login_failure(self):
+    def _note_login_failure(self, powod=""):
+        self._ostatni_blad = str(powod)[:200] or "brak tokenu w odpowiedzi"
         self._login_failures += 1
         przerwa = min(LOGIN_COOLDOWN_START * (2 ** (self._login_failures - 1)),
                       LOGIN_COOLDOWN_MAX)
@@ -138,36 +155,44 @@ class myORLENApi:
             "wczesniej niz za %d min.", self._login_failures, przerwa // 60)
 
     def _login_guarded(self) -> str:
-        if self._pending_2fa:
-            raise SmsCodeRequired(
-                "Logowanie czeka na kod SMS. Podaj go w Ustawienia -> Urzadzenia "
-                "i uslugi -> myORLEN -> Skonfiguruj ponownie.")
-        pozostalo = self.seconds_until_login_allowed()
-        if pozostalo:
-            raise LoginCooldown(
-                "Przerwa po nieudanym logowaniu, zostalo %d min." % (pozostalo // 60))
-        try:
-            token = self.login()
-        except SmsCodeRequired:
-            raise
-        except Exception:
-            self._note_login_failure()
-            raise
-        if token:
-            self._login_failures = 0
-            self._login_blocked_until = 0.0
-        else:
-            self._note_login_failure()
-        return token
+        with self._blokada:
+            if self._pending_2fa:
+                raise SmsCodeRequired(
+                    "Logowanie czeka na kod SMS. Podaj go w Ustawienia -> Urzadzenia "
+                    "i uslugi -> myORLEN -> Skonfiguruj ponownie.")
+            pozostalo = self.seconds_until_login_allowed()
+            if pozostalo:
+                raise LoginCooldown(
+                    "Przerwa po nieudanym logowaniu (%s), zostalo %d min." % (
+                        self._ostatni_blad, pozostalo // 60))
+            try:
+                token = self.login()
+            except SmsCodeRequired:
+                raise
+            except Exception as e:
+                self._note_login_failure(e)
+                raise
+            if token:
+                self._login_failures = 0
+                self._login_blocked_until = 0.0
+            else:
+                self._note_login_failure()
+            return token
 
     def _get_token(self) -> str:
-        if not self._cached_token:
-            self._cached_token = self._login_guarded()
-        return self._cached_token
+        with self._blokada:
+            if not self._cached_token:
+                self._cached_token = self._login_guarded()
+            return self._cached_token
 
-    def _get_token_fresh(self) -> str:
-        self._cached_token = self._login_guarded()
-        return self._cached_token
+    def _get_token_fresh(self, odrzucony: str) -> str:
+        """Nowy token w miejsce tego, ktory eBOK odrzucil (401)."""
+        with self._blokada:
+            # Token wygasa wszystkim sensorom naraz. Kto czekal na blokade, bierze
+            # token zdobyty przez pierwszego, zamiast logowac sie po raz kolejny.
+            if self._cached_token == odrzucony:
+                self._cached_token = None
+            return self._get_token()
 
     def _authenticated_get(self, url: str):
         """GET with cached token; retries once with fresh login on 401."""
@@ -178,16 +203,16 @@ class myORLENApi:
             'Content-Type': 'application/json',
             'Accept': 'application/json',
             'AuthToken': token,
-        })
+        }, timeout=LIMIT_CZASU)
         if response.status_code == 401:
-            token = self._get_token_fresh()
+            token = self._get_token_fresh(token)
             if not token:
                 raise Exception("Re-login failed: no token received")
             response = requests.get(url, headers={
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
                 'AuthToken': token,
-            })
+            }, timeout=LIMIT_CZASU)
         if not response.text or not response.text.strip():
             raise Exception(f"Empty response from API (status {response.status_code}): {url}")
         if response.status_code not in (200, 201):
@@ -195,19 +220,13 @@ class myORLENApi:
         return response
 
     def meterList(self) -> PpgList:
-        token = self._get_token_fresh()
-        if not token:
-            raise Exception("Login failed: No token received")
-
-        response = requests.get(devices_list_url, headers={
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'AuthToken': token
-        })
-        data = response.json()
+        # Token z pamieci, a nie nowe logowanie za kazdym razem: przy starcie HA
+        # ponawia to zapytanie co kilkadziesiat sekund, az sie powiedzie.
+        data = _json_z_odpowiedzi(self._authenticated_get(devices_list_url))
         if data is None or "PpgList" not in data:
             raise Exception("Invalid API response: PpgList missing")
-        return ppg_list_from_dict(data)
+        self.meters = ppg_list_from_dict(data)
+        return self.meters
 
     def readingForMeter(self, meter_id) -> PpgReadingForMeter:
         return ppg_reading_for_meter_from_dict(self._authenticated_get(readings_url + meter_id).json())
@@ -225,7 +244,7 @@ class myORLENApi:
                 "DeviceName": "Home Assistant: 99.9.999.99<br>",
                 "DeviceType": "Web"
             }
-            response = requests.post(login_url, json=payload, headers=headers)
+            response = requests.post(login_url, json=payload, headers=headers, timeout=LIMIT_CZASU)
             if response.status_code == 200:
                 return _json_z_odpowiedzi(response).get('Token')
             _LOGGER.error("eBOK Login failed. Status: %s, Response: %s", response.status_code, response.text)
@@ -391,31 +410,32 @@ class myORLENApi:
 
     def submit_sms_code(self, code: str) -> str:
         """Wysyla kod z SMS-a i konczy logowanie. Wolane z przeplywu konfiguracji."""
-        if not self._pending_2fa:
-            raise Exception("Zadne logowanie nie czeka teraz na kod SMS.")
-        czeka = self._pending_2fa
-        session = czeka["session"]
-        resp = session.post(czeka["url"], data={czeka["field"]: code.strip()})
+        with self._blokada:
+            if not self._pending_2fa:
+                raise Exception("Zadne logowanie nie czeka teraz na kod SMS.")
+            czeka = self._pending_2fa
+            session = czeka["session"]
+            resp = session.post(czeka["url"], data={czeka["field"]: code.strip()})
 
-        if HOME_URL in resp.url:
+            if HOME_URL in resp.url:
+                self._pending_2fa = None
+                self._login_failures = 0
+                self._login_blocked_until = 0.0
+                self._cached_token = self._token_from_session(session)
+                return self._cached_token
+
+            # Zly albo przeterminowany kod. Keycloak oddaje te sama strone,
+            # ale z NOWYM session_code w adresie formularza -- trzeba go odswiezyc,
+            # inaczej druga proba poleci na zuzyty formularz i padnie niezaleznie
+            # od tego, co czlowiek wpisze.
+            pole = self._znajdz_pole_kodu(resp.text)
+            if pole:
+                self._pending_2fa = {"session": session, "url": pole[0], "field": pole[1]}
+                raise Exception("Kod nie zostal przyjety. Sprawdz go i sprobuj ponownie.")
             self._pending_2fa = None
-            self._login_failures = 0
-            self._login_blocked_until = 0.0
-            self._cached_token = self._token_from_session(session)
-            return self._cached_token
-
-        # Zly albo przeterminowany kod. Keycloak oddaje te sama strone,
-        # ale z NOWYM session_code w adresie formularza -- trzeba go odswiezyc,
-        # inaczej druga proba poleci na zuzyty formularz i padnie niezaleznie
-        # od tego, co czlowiek wpisze.
-        pole = self._znajdz_pole_kodu(resp.text)
-        if pole:
-            self._pending_2fa = {"session": session, "url": pole[0], "field": pole[1]}
-            raise Exception("Kod nie zostal przyjety. Sprawdz go i sprobuj ponownie.")
-        self._pending_2fa = None
-        raise Exception(
-            "Kod nie zostal przyjety, a ORLEN nie pokazuje juz formularza. "
-            "Zacznij logowanie od nowa.")
+            raise Exception(
+                "Kod nie zostal przyjety, a ORLEN nie pokazuje juz formularza. "
+                "Zacznij logowanie od nowa.")
 
     def waiting_for_sms(self) -> bool:
         return self._pending_2fa is not None

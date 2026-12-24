@@ -4,6 +4,7 @@ from homeassistant.components.sensor import PLATFORM_SCHEMA
 from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.const import CONF_USERNAME, CONF_PASSWORD
 from homeassistant.core import callback
+from homeassistant.exceptions import ConfigEntryNotReady
 
 from .myorlen_api import myORLENApi, AUTH_METHOD_ORLEN_ID
 
@@ -55,15 +56,22 @@ async def async_setup_entry(hass, config_entry):
         # tylko z petli zdarzen.
         hass.add_job(_zapisz_ciasteczka, jar)
 
-    api = myORLENApi(
+    dostep = (
         config_entry.data[CONF_USERNAME],
         config_entry.data[CONF_PASSWORD],
         config_entry.data.get("auth_method", AUTH_METHOD_ORLEN_ID),
-        on_session_saved=_z_watku_roboczego,
     )
-    # Ciasteczka z poprzedniego uruchomienia. Jesli Keycloak wystawil
-    # zaufane urzadzenie, logowanie po restarcie HA pojdzie bez SMS-a.
-    api.import_cookies(config_entry.data.get(CONF_COOKIES))
+
+    # Po nieudanym starcie obiekt zostaje w hass.data i nastepna proba bierze go
+    # z powrotem. Pamieta przerwe po bledzie i ewentualne czekanie na kod SMS;
+    # nowy zaczynalby od zera i kazda proba HA konczylaby sie logowaniem.
+    api = hass.data[DOMAIN].get(config_entry.entry_id)
+    if api is None or (api.username, api.password, api.auth_method) != dostep:
+        api = myORLENApi(*dostep, on_session_saved=_z_watku_roboczego)
+        # Ciasteczka z poprzedniego uruchomienia. Jesli Keycloak wystawil
+        # zaufane urzadzenie, logowanie po restarcie HA pojdzie bez SMS-a.
+        api.import_cookies(config_entry.data.get(CONF_COOKIES))
+        hass.data[DOMAIN][config_entry.entry_id] = api
 
     @callback
     def _potrzebny_kod():
@@ -72,7 +80,13 @@ async def async_setup_entry(hass, config_entry):
 
     api.on_sms_required = lambda: hass.add_job(_potrzebny_kod)
 
-    hass.data[DOMAIN][config_entry.entry_id] = api
+    # Pierwsze zapytanie tutaj, a nie w sensor.py: tylko stad ConfigEntryNotReady
+    # kaze HA sprobowac ponownie. Blad rzucony z platformy konczyl sprawe az do
+    # recznego przeladowania -- tak bylo 2026-12-24 po restarcie HA.
+    try:
+        await hass.async_add_executor_job(api.meterList)
+    except Exception as e:
+        raise ConfigEntryNotReady(str(e)) from e
 
     await hass.config_entries.async_forward_entry_setups(config_entry, ["sensor"])
     return True
